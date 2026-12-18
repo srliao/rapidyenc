@@ -70,6 +70,25 @@ func (d *Decoder) Decode(dst, src []byte) (nDst, nSrc int, end End) {
 	if len(dst) < len(src) {
 		panic("rapidyenc: Decode dst shorter than src")
 	}
+	// A "=y" control line or the article terminator at the start of a line
+	// produces no output, so answer it here without a call into C. Each
+	// article has several of these, and a cgo call costs far more than the
+	// check. The results match what the C decoder returns for the same input
+	// and state; every other case falls through to it.
+	if d.state == C.RYDEC_STATE_CRLF && len(src) >= 2 {
+		if src[0] == '=' && src[1] == 'y' {
+			d.state = C.RYDEC_STATE_NONE
+			return 0, 2, EndControl
+		}
+		if len(src) >= 3 && src[0] == '.' && src[1] == '\r' && src[2] == '\n' {
+			return 0, 3, EndArticle
+		}
+	}
+	return d.decodeC(dst, src)
+}
+
+// decodeC runs the C decoder on a non-empty src.
+func (d *Decoder) decodeC(dst, src []byte) (nDst, nSrc int, end End) {
 	var ns, nd C.size_t
 	e := C.ry_decode((*C.uchar)(&src[0]), (*C.uchar)(&dst[0]), C.size_t(len(src)), &d.state, &ns, &nd)
 	return int(nd), int(ns), End(e)
