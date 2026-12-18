@@ -7,12 +7,15 @@ package rapidyenc
 #cgo CXXFLAGS: -DRAPIDYENC_DISABLE_ENCODE=1 -DYENC_DISABLE_CRCUTIL=1 -fno-exceptions -fno-rtti -fwrapv -Wno-unused-function
 #cgo noescape ry_decode
 #cgo nocallback ry_decode
-#cgo noescape rapidyenc_crc
-#cgo nocallback rapidyenc_crc
+#cgo noescape ry_crc
+#cgo nocallback ry_crc
 #include <stdint.h>
 #include "rapidyenc.h"
 
-static int ry_decode(const void* src, void* dst, size_t n, int* state, size_t* nsrc, size_t* ndst) {
+// The wrappers take byte pointers rather than void*: cgo then knows the
+// pointed-to memory holds no Go pointers and skips its per-call runtime
+// pointer check, which an unsafe.Pointer argument would trigger.
+static int ry_decode(const unsigned char* src, unsigned char* dst, size_t n, int* state, size_t* nsrc, size_t* ndst) {
 	const void* s = src;
 	void* d = dst;
 	RapidYencDecoderState st = (RapidYencDecoderState)*state;
@@ -22,10 +25,12 @@ static int ry_decode(const void* src, void* dst, size_t n, int* state, size_t* n
 	*ndst = (size_t)((char*)d - (char*)dst);
 	return (int)end;
 }
+
+static uint32_t ry_crc(const unsigned char* src, size_t n, uint32_t crc) {
+	return rapidyenc_crc(src, n, crc);
+}
 */
 import "C"
-
-import "unsafe"
 
 func init() {
 	// Both do CPU detection and fill global tables without locking, so they
@@ -65,8 +70,27 @@ func (d *Decoder) Decode(dst, src []byte) (nDst, nSrc int, end End) {
 	if len(dst) < len(src) {
 		panic("rapidyenc: Decode dst shorter than src")
 	}
+	// A "=y" control line or the article terminator at the start of a line
+	// produces no output, so answer it here without a call into C. Each
+	// article has several of these, and a cgo call costs far more than the
+	// check. The results match what the C decoder returns for the same input
+	// and state; every other case falls through to it.
+	if d.state == C.RYDEC_STATE_CRLF && len(src) >= 2 {
+		if src[0] == '=' && src[1] == 'y' {
+			d.state = C.RYDEC_STATE_NONE
+			return 0, 2, EndControl
+		}
+		if len(src) >= 3 && src[0] == '.' && src[1] == '\r' && src[2] == '\n' {
+			return 0, 3, EndArticle
+		}
+	}
+	return d.decodeC(dst, src)
+}
+
+// decodeC runs the C decoder on a non-empty src.
+func (d *Decoder) decodeC(dst, src []byte) (nDst, nSrc int, end End) {
 	var ns, nd C.size_t
-	e := C.ry_decode(unsafe.Pointer(&src[0]), unsafe.Pointer(&dst[0]), C.size_t(len(src)), &d.state, &ns, &nd)
+	e := C.ry_decode((*C.uchar)(&src[0]), (*C.uchar)(&dst[0]), C.size_t(len(src)), &d.state, &ns, &nd)
 	return int(nd), int(ns), End(e)
 }
 
@@ -76,7 +100,7 @@ func CRC32(crc uint32, b []byte) uint32 {
 	if len(b) == 0 {
 		return crc
 	}
-	return uint32(C.rapidyenc_crc(unsafe.Pointer(&b[0]), C.size_t(len(b)), C.uint32_t(crc)))
+	return uint32(C.ry_crc((*C.uchar)(&b[0]), C.size_t(len(b)), C.uint32_t(crc)))
 }
 
 // Kernel names the decode kernel picked for this CPU, for logs.
