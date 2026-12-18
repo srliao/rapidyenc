@@ -26,3 +26,12 @@ bench-gate:
 # One minute of the differential decoder fuzz target.
 fuzz time="1m":
     go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime {{time}} .
+
+# A static linux/amd64 test binary, built with zig, for running the gate
+# benchmarks on an x86 server:
+#   ./rapidyenc-linux-amd64.test -test.run TestKernelNames -test.v
+#   ./rapidyenc-linux-amd64.test -test.run '^$' -test.bench '^BenchmarkGate' -test.count 6
+xeon-kit out="rapidyenc-linux-amd64.test":
+    CC="zig cc -target x86_64-linux-musl" CXX="zig c++ -target x86_64-linux-musl" \
+    CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
+    go test -c -o {{out}} -ldflags '-linkmode external -extldflags -static' .

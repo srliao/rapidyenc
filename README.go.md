@@ -19,7 +19,7 @@ export CGO_CXXFLAGS_ALLOW='-m(popcnt|bmi2?|lzcnt|pclmul|vpclmulqdq)|-fwrapv'
 
 Without it, the build fails with `invalid flag in #cgo CXXFLAGS`. Cross builds also need `CGO_ENABLED=1` and a C++ toolchain for the target. There is no pure-Go fallback.
 
-`just check` runs gofmt, vet, `go test -race ./...`, and the amd64 tests under Rosetta when the host has it. `just bench` runs the decode and CRC benchmarks.
+`just check` runs gofmt, vet, `go test -race ./...`, and the amd64 tests under Rosetta when the host has it. `just bench` runs the decode and CRC benchmarks. `just bench-gate` runs `BenchmarkGate`, the decode, CRC and decode-then-CRC rows over generated articles, reported as MB/s of decoded output. `just fuzz` runs `FuzzDecode`, which checks the decoder against a plain Go model of it, for one minute. `just xeon-kit` cross-compiles the test binary to a static linux/amd64 executable with zig, for benchmarking on an x86 server.
 
 ## Layout
 
