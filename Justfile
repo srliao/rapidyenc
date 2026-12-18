@@ -18,3 +18,11 @@ test-amd64:
 
 bench:
     go test -run x -bench 'Decode|CRC' -benchtime 3s .
+
+# The gate benchmarks, once. Throughput is MB/s of decoded output.
+bench-gate:
+    go test -run '^$' -bench '^BenchmarkGate' -benchtime 1s .
+
+# One minute of the differential decoder fuzz target.
+fuzz time="1m":
+    go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime {{time}} .
